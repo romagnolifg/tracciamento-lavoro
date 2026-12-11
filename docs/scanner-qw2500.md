@@ -20,6 +20,7 @@ Scanner used with this app: Datalogic QW2500-family launcher (label `QW2520-BKK1
 | `ESC [ n q` beeper/LED sequences | Not supported here: that host-message feature belongs to the QM2500 wireless base only |
 | Disable/Enable host characters `D`/`E` | Documented defaults, but had **no effect in USBCOM mode** on this unit |
 | Programming from screen | Area imager reads programming 2D codes from a bright monitor without printing them |
+| Unplug behavior (host side) | **Zombie handle**: removing the USB raises no serial error, the COM name stays registered, and after replug the old handle silently receives nothing — until it is closed and reopened (verified 2026-12-11; the app's PnP watchdog handles it) |
 
 ## USB identity (for port auto-detection)
 

@@ -1,6 +1,6 @@
 ---
 updated: 2026-12-11
-status: planning agreed, implementation not started
+status: phase 1 done (serial core verified on hardware), phase 2 next
 ---
 
 # Status & Plan
@@ -38,8 +38,16 @@ Drive that flow from the real Datalogic QW2500 (USB RS-232 "USBCOM" mode) instea
 ## Phases
 
 - [ ] **Phase 0 — docs & artifacts**: this file, scanner findings, official manual PDF. (this commit)
-- [ ] **Phase 1 — serial core**: `SerialScanner` class on `System.IO.Ports` (NuGet); 9600 8N1; buffer bytes until `CR`; `CodeScanned` event on the UI thread; survives unplug/replug; never blocks the UI.
-- [ ] **Phase 2 — session rules**: single-session state machine per the table above; wire serial events; ignore same-code double-trigger within ~1 s.
+- [x] **Phase 1 — serial core**: `SerialScanner` class on `System.IO.Ports`; 9600 8N1; buffer bytes until `CR`; survives unplug/replug; never blocks the UI. Verified live on a real QW2500 (see notes below).
+
+## Phase 1 implementation notes (verified 2026-12-11)
+
+- `SerialScanner.cs` events (`CodeScanned`, `ConnectionChanged`) fire on a **background thread**: consumers must marshal to the UI thread (Dispatcher) themselves.
+- A zombie handle after unplug was reproduced on real hardware: Windows raises no serial error, keeps the COM name registered, and the dead handle silently drops everything after replug. Fixed with a **PnP watchdog** (`System.Management`): every 2 s it checks that a healthy `Win32_PnPEntity` Ports device carries the target COM name **and** the scanner USB identity (`ScannerVid`/`ScannerPid`, public and overridable). No match → close and let the retry loop reopen the fresh port. Measured live: CLOSED 4 s after unplug, OPEN ~26 s after replug.
+- Scans made while the port is closed (during unplug/re-enumeration) are **lost** — the scanner does not queue. The UI must therefore show connection status (Phase 2).
+- Live test showed the same code arriving twice within ~1 s during fast handling: the Phase 2 same-code guard is confirmed necessary.
+- Multi-line codes (QR URLs) arrive as one CR-terminated code — no action needed.
+- [ ] **Phase 2 — session rules**: single-session state machine per the table above; wire serial events with UI-thread marshalling; ignore same-code double-trigger within ~1 s; show scanner connection state (open / retrying) in the window.
 - [ ] **Phase 3 — log & resume hardening**: pinned path, invariant timestamps, resume from last open line, atomic line-array rewrite, same CSV shape.
 - [ ] **Phase 4 — port dropdown + scanner marker**: COM ComboBox with refresh, persisted choice, ★ on `VID_05F9&PID_4204` ports, `dev-mode.flag` gate for the manual box.
 - [ ] **Phase 5 — field test**: live scanner runs; unplug mid-session; restart-resume; wrong-code block; dev toggle.
