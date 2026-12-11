@@ -13,7 +13,8 @@ Hardware details worth knowing are in [scanner-qw2500.md](scanner-qw2500.md); th
 - [x] session logic — one session at a time, tested live
 - [x] log hardening — pinned path, crash-proof parsing, tested live
 - [x] UI pass — read-only code display (now genuinely live), `dev.txt` dev toggle with Scan button
-- [ ] port settings in an "Opzioni" window (menu File > Opzioni) — coded, waiting for r's test
+- [x] port settings in an "Opzioni" window (menu File > Opzioni) — tested
+- [x] publish profiles: self-contained and framework-dependent builds
 - [ ] final field test on each target PC
 
 ## Things we learned the hard way
@@ -35,8 +36,13 @@ Hardware details worth knowing are in [scanner-qw2500.md](scanner-qw2500.md); th
 - Port choice lives in **File > Opzioni**: a list of serial ports where those identified as the scanner show as "COM5 (scanner)", plus an automatic checkbox (on by default, and it stays on unless someone picks a port by hand). Automatic mode re-follows the scanner device every few seconds — after unplug/replug, even when Windows hands it a different COM number. A manual pick is remembered in `settings.txt` and preferred while that port exists, with automatic fallback when it disappears. Changes apply immediately.
 - The menu bar is deliberately tiny: File (Opzioni, Esci) and Aiuto (Informazioni).
 
+## Decided since the first plan
+
+- **Logs stay local per PC** for now (each install writes its own `log.csv` next to the exe); a consolidation path for reporting can come later without touching the format.
+- **Both builds ship**: two publish profiles in the repo — `SelfContained` (single ~132 MB exe, nothing to install on target PCs, the recommended rollout artifact) and `FrameworkDependent` (small, needs the .NET 10 Desktop Runtime). Both verified building; see README for the commands.
+
 ## Next
 
-- Test the Opzioni window: toggle automatic off/on, pick the (scanner)-marked port, unplug/replug and confirm it re-follows the scanner even onto a different COM number, pick a dead port and see the fallback.
-- Deploy on the other PCs: either install the .NET 10 Desktop Runtime everywhere, or publish self-contained (one big exe, no install). Decide before rollout.
-- Optional nicety: have the app beep through the scanner on blocked scans (needs one programming barcode scan on the device — see the findings note).
+- Phase 5: field test on the real PCs — plug in, expect auto-connect, unplug/replug, restart-resume, one real shift of use.
+- Optional: startup backup of `log.csv` (it currently exists exactly once, on one local disk).
+- Optional nicety: beep through the scanner on blocked scans (needs one programming barcode scan per device — see the findings note).
