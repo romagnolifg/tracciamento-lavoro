@@ -1,7 +1,10 @@
+using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Threading;
 
 namespace Tracciamento_lavoro
@@ -19,12 +22,29 @@ namespace Tracciamento_lavoro
     /// truth: completed sessions are "code,start,end,elapsed" lines, an open
     /// session is a "code,start" line. Codes containing commas are quoted.
     /// </summary>
-    public partial class MainWindow : Window
+    public partial class MainWindow : Window, INotifyPropertyChanged
     {
         private const int DuplicateGuardSeconds = 1;
 
         private readonly string logFilePath = Path.Combine(AppContext.BaseDirectory, "log.csv");
-        public string Code { get; set; } = string.Empty;
+
+        private string code = string.Empty;
+
+        /// <summary>Active session code; bound to the big code display.</summary>
+        public string Code
+        {
+            get => code;
+            set
+            {
+                if (code != value)
+                {
+                    code = value;
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Code)));
+                }
+            }
+        }
+
+        public event PropertyChangedEventHandler? PropertyChanged;
         private DateTimeOffset startTime;
         private DispatcherTimer timer = null!;
         private TimeSpan duration = TimeSpan.Zero;
@@ -40,6 +60,13 @@ namespace Tracciamento_lavoro
         {
             InitializeComponent();
             DataContext = this;
+
+            // Development toggle: a blank dev.txt next to the exe makes the
+            // code box editable and shows the Scan button, so scans can be
+            // simulated by hand.
+            textBoxCode.IsReadOnly = !DevModeEnabled;
+            btnScan.Visibility = DevModeEnabled ? Visibility.Visible : Visibility.Collapsed;
+            textBoxCode.PreviewKeyDown += TextBoxCode_PreviewKeyDown;
 
             timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
 
@@ -140,23 +167,39 @@ namespace Tracciamento_lavoro
 
         private void tryConnectScanner()
         {
-            string? found = SerialScanner.TryFindScannerPort();
-            if (found == null)
+            string? desired = ChooseTargetPort();
+
+            if (desired == null)
             {
                 setScannerStatusText("Scanner non trovato: ricerca in corso…", connected: false);
                 return;
             }
 
-            if (scanner.IsOpen && string.Equals(scanner.TargetPort, found, StringComparison.OrdinalIgnoreCase))
+            if (scanner.IsOpen && string.Equals(scanner.TargetPort, desired, StringComparison.OrdinalIgnoreCase))
             {
                 portFindTimer.Stop();
-                setScannerStatusText($"Scanner: connesso ({found})", connected: true);
+                setScannerStatusText($"Scanner: connesso ({desired})", connected: true);
                 return;
             }
 
             // Re-aims the scanner's retry loop at the current port (it may change
             // number after a replug).
-            scanner.Start(found);
+            scanner.Start(desired);
+        }
+
+        /// <summary>
+        /// The manually chosen port while it still exists; otherwise whatever
+        /// port the scanner device is actually on.
+        /// </summary>
+        private string? ChooseTargetPort()
+        {
+            string? saved = LoadedPortSetting();
+            if (saved != null
+                && SerialScanner.GetAvailablePorts().Contains(saved, StringComparer.OrdinalIgnoreCase))
+            {
+                return saved;
+            }
+            return SerialScanner.TryFindScannerPort();
         }
 
         private void updateScannerStatus(bool open)
@@ -173,7 +216,86 @@ namespace Tracciamento_lavoro
             }
         }
 
-        private void setScannerStatusText(string text, bool connected)
+        // ---------- menu and options window ----------
+
+        private OptionsWindow? optionsWindow;
+
+        private void miOptions_Click(object sender, RoutedEventArgs e)
+        {
+            if (optionsWindow is { IsLoaded: true })
+            {
+                optionsWindow.Refresh();
+                optionsWindow.Activate();
+                return;
+            }
+            optionsWindow = new OptionsWindow(this) { Owner = this };
+            optionsWindow.Show();
+        }
+
+        private void miExit_Click(object sender, RoutedEventArgs e) => Close();
+
+        private void miAbout_Click(object sender, RoutedEventArgs e)
+        {
+            MessageBox.Show(this,
+                "Inquadra un codice: il timer di lavoro parte.\n" +
+                "Inquadralo di nuovo: il timer si ferma.\n" +
+                "Un codice diverso durante una sessione attiva viene bloccato.\n\n" +
+                "Porta dello scanner: menu File > Opzioni.",
+                "Informazioni", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+
+        // Port settings used by the Options window.
+
+        internal string SettingsPath => Path.Combine(AppContext.BaseDirectory, "settings.txt");
+
+        internal string? LoadedPortSetting()
+        {
+            try
+            {
+                if (!File.Exists(SettingsPath)) return null;
+                foreach (string line in File.ReadAllLines(SettingsPath))
+                {
+                    if (line.StartsWith("port=", StringComparison.OrdinalIgnoreCase))
+                    {
+                        string value = line.Substring("port=".Length).Trim();
+                        return value.Length > 0 ? value : null;
+                    }
+                }
+            }
+            catch (Exception) { /* behave as "no saved choice" */ }
+            return null;
+        }
+
+        internal string? CurrentTargetPort() => scanner.TargetPort;
+
+        /// <summary>Port list for the Options combo; scanner ports read "COM5 (scanner)".</summary>
+        internal List<string> PortDisplayItems()
+        {
+            var scannerPorts = SerialScanner.FindScannerPorts();
+            return SerialScanner.GetAvailablePorts()
+                .Select(p => scannerPorts.Contains(p, StringComparer.OrdinalIgnoreCase)
+                    ? $"{p} (scanner)"
+                    : p)
+                .ToList();
+        }
+
+        internal void ApplyManualPort(string port)
+        {
+            try { File.WriteAllText(SettingsPath, $"port={port}{Environment.NewLine}"); }
+            catch (Exception) { /* losing the saved choice is not fatal */ }
+            scanner.Start(port);
+            portFindTimer.Start(); // fall back to auto if this port disappears
+        }
+
+        internal void ApplyAutoPort()
+        {
+            try { if (File.Exists(SettingsPath)) File.Delete(SettingsPath); }
+            catch (Exception) { /* delete is best effort */ }
+            portFindTimer.Start();
+            tryConnectScanner();
+        }
+
+private void setScannerStatusText(string text, bool connected)
         {
             txbScannerStatus.Text = text;
             txbScannerStatus.Foreground = connected
@@ -183,7 +305,19 @@ namespace Tracciamento_lavoro
 
         // ---------- UI ----------
 
-        private void btnScan_Click(object sender, RoutedEventArgs e)
+        /// <summary>True when dev.txt sits next to the executable.</summary>
+        private static bool DevModeEnabled =>
+            File.Exists(Path.Combine(AppContext.BaseDirectory, "dev.txt"));
+
+        private void btnScan_Click(object sender, RoutedEventArgs e) => manualInput();
+
+        private void TextBoxCode_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key != Key.Enter || textBoxCode.IsReadOnly) return;
+            manualInput();
+        }
+
+        private void manualInput()
         {
             string code = textBoxCode.Text.Trim();
             if (code.Length == 0)

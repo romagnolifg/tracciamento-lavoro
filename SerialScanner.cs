@@ -59,11 +59,12 @@ public sealed class SerialScanner : IDisposable
     public event Action<bool>? ConnectionChanged;
 
     /// <summary>
-    /// COM port name of the attached scanner, or null when no healthy
-    /// scanner device is currently present on the system.
+    /// COM port names currently backed by a healthy scanner device (matching
+    /// ScannerVid/ScannerPid). Usable to mark the real scanner among the ports.
     /// </summary>
-    public static string? TryFindScannerPort()
+    public static IReadOnlyList<string> FindScannerPorts()
     {
+        var found = new List<string>();
         try
         {
             using var searcher = new ManagementObjectSearcher(
@@ -84,17 +85,30 @@ public sealed class SerialScanner : IDisposable
                     if (open >= 0)
                     {
                         int close = name.IndexOf(')', open);
-                        if (close > open + 1) return name.Substring(open + 1, close - open - 1);
+                        if (close > open + 1)
+                        {
+                            string port = name.Substring(open + 1, close - open - 1);
+                            if (!found.Contains(port, StringComparer.OrdinalIgnoreCase))
+                            {
+                                found.Add(port);
+                            }
+                        }
                     }
                 }
             }
-            return null;
         }
         catch (Exception)
         {
-            return null;
+            // WMI trouble: report "no scanner found", never throw at the UI.
         }
+        return found;
     }
+
+    /// <summary>
+    /// COM port name of the attached scanner, or null when no healthy
+    /// scanner device is currently present on the system.
+    /// </summary>
+    public static string? TryFindScannerPort() => FindScannerPorts().FirstOrDefault();
 
     /// <summary>Available COM ports, sorted for display.</summary>
     public static string[] GetAvailablePorts()

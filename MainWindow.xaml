@@ -5,35 +5,48 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:Tracciamento_lavoro"
         mc:Ignorable="d"
-        Title="Tracciamento lavoro" Height="450" Width="800" Topmost="True" ResizeMode="NoResize" Background="AliceBlue">
-    <Grid Margin="5">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-        </Grid.RowDefinitions>
-        <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Center">
-            <TextBox Name="textBoxCode" IsReadOnly="false" IsTabStop="False" Width="400" FontSize="28" Margin="0,0,5,0" Text="{Binding Code}"/>
-            <Button Name="btnScan" Content="Scan" Width="100" FontSize="28" Click="btnScan_Click"/>
-        </StackPanel>
-        <StackPanel Grid.Row="1" Orientation="Horizontal">
-            <Label Name="lblStart" Content="Inizio test: " FontSize="24" Margin="0,0,5,0"/>
-            <TextBlock Name="txbStart" FontSize="24" Width="300" VerticalAlignment="Center" Margin="0,0,5,0"/>
-            <Label Name="lblDuration" Content="Durata test: " FontSize="24" Margin="0,0,5,0"/>
-            <TextBlock Name="txbDuration" FontSize="24" Width="200" VerticalAlignment="Center" Margin="0,0,5,0"/>
-        </StackPanel>
-        <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,2,0,0">
-            <TextBlock Name="txbScannerStatus" FontSize="16" FontWeight="SemiBold" Foreground="DarkSlateGray" VerticalAlignment="Center" Margin="0,0,20,0"/>
-            <TextBlock Name="txbWarning" FontSize="16" FontWeight="Bold" Foreground="Firebrick" VerticalAlignment="Center" TextWrapping="Wrap"/>
-        </StackPanel>
-        <DataGrid Name="dtgLog" Grid.Row="3" IsReadOnly="True" AutoGenerateColumns="False" Margin="0,5,0,0">
-            <DataGrid.Columns>
-                <DataGridTextColumn Header="Codice" Binding="{Binding Code}" />
-                <DataGridTextColumn Header="Inizio" Binding="{Binding Start}" />
-                <DataGridTextColumn Header="Fine" Binding="{Binding End}" />
-                <DataGridTextColumn Header="Durata" Binding="{Binding Elapsed}" />
-            </DataGrid.Columns>
-        </DataGrid>
-    </Grid>
+        Title="Tracciamento lavoro" Height="520" Width="800" Topmost="True" ResizeMode="NoResize" Background="AliceBlue">
+    <DockPanel>
+        <Menu DockPanel.Dock="Top">
+            <MenuItem Header="_File">
+                <MenuItem Header="Opzioni…" Click="miOptions_Click"/>
+                <Separator/>
+                <MenuItem Header="Esci" Click="miExit_Click"/>
+            </MenuItem>
+            <MenuItem Header="_Aiuto">
+                <MenuItem Header="Informazioni" Click="miAbout_Click"/>
+            </MenuItem>
+        </Menu>
+        <Grid Margin="5">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Center">
+                <TextBox Name="textBoxCode" IsReadOnly="True" Width="500" FontSize="28" Text="{Binding Code, Mode=OneWay}"/>
+                <Button Name="btnScan" Content="Scan" Width="100" FontSize="28" Margin="5,0,0,0"
+                        Visibility="Collapsed" Click="btnScan_Click"/>
+            </StackPanel>
+            <StackPanel Grid.Row="1" Orientation="Horizontal">
+                <Label Name="lblStart" Content="Inizio test: " FontSize="24" Margin="0,0,5,0"/>
+                <TextBlock Name="txbStart" FontSize="24" Width="300" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                <Label Name="lblDuration" Content="Durata test: " FontSize="24" Margin="0,0,5,0"/>
+                <TextBlock Name="txbDuration" FontSize="24" Width="200" VerticalAlignment="Center" Margin="0,0,5,0"/>
+            </StackPanel>
+            <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,2,0,0">
+                <TextBlock Name="txbScannerStatus" FontSize="16" FontWeight="SemiBold" Foreground="DarkSlateGray" VerticalAlignment="Center" Margin="0,0,20,0"/>
+                <TextBlock Name="txbWarning" FontSize="16" FontWeight="Bold" Foreground="Firebrick" VerticalAlignment="Center" TextWrapping="Wrap"/>
+            </StackPanel>
+            <DataGrid Name="dtgLog" Grid.Row="3" IsReadOnly="True" AutoGenerateColumns="False" Margin="0,5,0,0">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="Codice" Binding="{Binding Code}" />
+                    <DataGridTextColumn Header="Inizio" Binding="{Binding Start}" />
+                    <DataGridTextColumn Header="Fine" Binding="{Binding End}" />
+                    <DataGridTextColumn Header="Durata" Binding="{Binding Elapsed}" />
+                </DataGrid.Columns>
+            </DataGrid>
+        </Grid>
+    </DockPanel>
 </Window>
