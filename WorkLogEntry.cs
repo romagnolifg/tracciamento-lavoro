@@ -6,9 +6,9 @@ namespace Tracciamento_lavoro
 {
     public class WorkLogEntry
     {
-        public string Code { get; set; }
-        public string Start { get; set; }
-        public string End { get; set; }
-        public string Elapsed { get; set; }
+        public string Code { get; set; } = string.Empty;
+        public string Start { get; set; } = string.Empty;
+        public string End { get; set; } = string.Empty;
+        public string Elapsed { get; set; } = string.Empty;
     }
 }

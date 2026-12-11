@@ -58,6 +58,44 @@ public sealed class SerialScanner : IDisposable
     /// <summary>true = port open, false = closed or retrying. Raised only on change.</summary>
     public event Action<bool>? ConnectionChanged;
 
+    /// <summary>
+    /// COM port name of the attached scanner, or null when no healthy
+    /// scanner device is currently present on the system.
+    /// </summary>
+    public static string? TryFindScannerPort()
+    {
+        try
+        {
+            using var searcher = new ManagementObjectSearcher(
+                "SELECT Name, DeviceID, Status FROM Win32_PnPEntity WHERE PNPClass = 'Ports'");
+            using var results = searcher.Get();
+            foreach (ManagementObject obj in results)
+            {
+                string? name = obj["Name"] as string;
+                string? deviceId = obj["DeviceID"] as string;
+                string? status = obj["Status"] as string;
+                if (name == null || deviceId == null) continue;
+                if (deviceId.Contains(ScannerVid, StringComparison.OrdinalIgnoreCase)
+                    && deviceId.Contains(ScannerPid, StringComparison.OrdinalIgnoreCase)
+                    && status?.Equals("OK", StringComparison.OrdinalIgnoreCase) == true)
+                {
+                    // Port names look like "USB Serial Device (COM7)".
+                    int open = name.LastIndexOf("(COM", StringComparison.OrdinalIgnoreCase);
+                    if (open >= 0)
+                    {
+                        int close = name.IndexOf(')', open);
+                        if (close > open + 1) return name.Substring(open + 1, close - open - 1);
+                    }
+                }
+            }
+            return null;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Available COM ports, sorted for display.</summary>
     public static string[] GetAvailablePorts()
         => SerialPort.GetPortNames()

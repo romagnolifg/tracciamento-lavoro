@@ -1,6 +1,6 @@
 ---
 updated: 2026-12-11
-status: phase 1 done (serial core verified on hardware), phase 2 next
+status: phases 1-3 coded (2-3 awaiting field test by r), phases 4-5 to go
 ---
 
 # Status & Plan
@@ -22,7 +22,7 @@ Drive that flow from the real Datalogic QW2500 (USB RS-232 "USBCOM" mode) instea
 | Scanner framing | Raw data + `CR` (0x0D) terminator; no prefixes, no AIM ID (verified on real device) |
 | Different code while a session runs | Block: warning shown, running session and log untouched |
 | Rescan same code | Toggle: closes session; a later scan of the same code starts a new one |
-| Manual entry + Scan button | Kept, but visible only when a blank `dev-mode.flag` file sits next to the exe |
+| Manual entry + Scan button | Kept, but visible only when a blank `dev.txt` file sits next to the exe (classic dev toggle) |
 | Log | `log.csv` shape is a fixed contract; pinned next to the exe folder |
 | Port selection | Dropdown of COM ports (later phase); the port the program identifies as the scanner gets a visible ★ marker; selection persisted |
 | Scanner identification | USB `VID_05F9&PID_4204` in the device instance path (WMI) marks "this is the scanner" |
@@ -37,7 +37,7 @@ Drive that flow from the real Datalogic QW2500 (USB RS-232 "USBCOM" mode) instea
 
 ## Phases
 
-- [ ] **Phase 0 — docs & artifacts**: this file, scanner findings, official manual PDF. (this commit)
+- [x] **Phase 0 — docs & artifacts**: this file, scanner findings, official manual PDF. (this commit)
 - [x] **Phase 1 — serial core**: `SerialScanner` class on `System.IO.Ports`; 9600 8N1; buffer bytes until `CR`; survives unplug/replug; never blocks the UI. Verified live on a real QW2500 (see notes below).
 
 ## Phase 1 implementation notes (verified 2026-12-11)
@@ -47,9 +47,17 @@ Drive that flow from the real Datalogic QW2500 (USB RS-232 "USBCOM" mode) instea
 - Scans made while the port is closed (during unplug/re-enumeration) are **lost** — the scanner does not queue. The UI must therefore show connection status (Phase 2).
 - Live test showed the same code arriving twice within ~1 s during fast handling: the Phase 2 same-code guard is confirmed necessary.
 - Multi-line codes (QR URLs) arrive as one CR-terminated code — no action needed.
-- [ ] **Phase 2 — session rules**: single-session state machine per the table above; wire serial events with UI-thread marshalling; ignore same-code double-trigger within ~1 s; show scanner connection state (open / retrying) in the window.
-- [ ] **Phase 3 — log & resume hardening**: pinned path, invariant timestamps, resume from last open line, atomic line-array rewrite, same CSV shape.
-- [ ] **Phase 4 — port dropdown + scanner marker**: COM ComboBox with refresh, persisted choice, ★ on `VID_05F9&PID_4204` ports, `dev-mode.flag` gate for the manual box.
+- [x] **Phase 2 — session rules**: single-session state machine; different code blocked with a warning; same-code toggle; ~1 s same-code double-trigger guard; scanner auto-connects and the window shows a live connection status (grey = connected + port, orange = searching/reconnecting). Manual textbox + Scan remain the fallback (dev-mode gate still scheduled in Phase 4).
+
+## Phase 2 field notes (r tested the checklist 2026-12-11)
+
+- Checklist steps 1-7 passed flawlessly on real hardware (start/block/stop/new-session/unplug-replug/restart-resume).
+- Step 8 investigation: a burst of scans of a *new* QR made the grid look empty — no data was lost (log showed open/close/open exactly as scanned). Cause: the old grid showed only the current code's history. Fixed in Phase 3 by showing full history.
+
+- [x] **Phase 3 — log & resume hardening**: log pinned to the executable folder (launch method no longer matters); resume from the last well-formed open line; invariant round-trip parsing everywhere; session close rewrites the file line-by-line (no blind string replace) and refuses to touch the file if the open line cannot be found; codes containing commas or quotes are CSV-quoted (verified with edge-case tests); the grid now lists **all** sessions, newest first, with the open session shown as "(aperta)".
+
+Known log facts recorded during debugging: `log.csv` from earlier single-timer versions remains readable unchanged.
+- [ ] **Phase 4 — port dropdown + scanner marker**: COM ComboBox with refresh, persisted choice, ★ on `VID_05F9&PID_4204` ports, `dev.txt` gate for the manual box. (Auto-discovery of the scanner port already exists from Phase 2/3 — the dropdown adds manual override.)
 - [ ] **Phase 5 — field test**: live scanner runs; unplug mid-session; restart-resume; wrong-code block; dev toggle.
 
 ## Open items
