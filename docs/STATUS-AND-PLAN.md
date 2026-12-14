@@ -15,7 +15,6 @@ Hardware details worth knowing are in [scanner-qw2500.md](scanner-qw2500.md); th
 - [x] UI pass — read-only code display (now genuinely live), `dev.txt` dev toggle with Scan button
 - [x] port settings in an "Opzioni" window (menu File > Opzioni) — tested
 - [x] publish profiles: self-contained and framework-dependent builds
-- [ ] final field test on each target PC
 
 ## Things we learned the hard way
 
@@ -43,6 +42,5 @@ Hardware details worth knowing are in [scanner-qw2500.md](scanner-qw2500.md); th
 
 ## Next
 
-- Phase 5: field test on the real PCs — plug in, expect auto-connect, unplug/replug, restart-resume, one real shift of use.
 - Optional: startup backup of `log.csv` (it currently exists exactly once, on one local disk).
 - Optional nicety: beep through the scanner on blocked scans (needs one programming barcode scan per device — see the findings note).
