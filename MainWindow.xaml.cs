@@ -176,6 +176,9 @@ namespace Tracciamento_lavoro
             if (desired == null)
             {
                 setScannerStatusText("Scanner non trovato: ricerca in corso…", connected: false);
+                // Keep looking: the scanner may be plugged in later, and no
+                // disconnect event would ever arrive to arm the timer.
+                portFindTimer.Start();
                 return;
             }
 

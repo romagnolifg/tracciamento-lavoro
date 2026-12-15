@@ -14,9 +14,9 @@ namespace Tracciamento_lavoro
     /// pool timers: the UI thread never touches the network and the local
     /// log is only ever read, never modified, by this class.
     ///
-    /// Timing rules (see docs/STATUS-AND-PLAN.md): uploads after a log
-    /// change are throttled to one per minute with a guaranteed trailing
-    /// upload; a 10-minute safety timer catches long open sessions; failed
+    /// Timing rules (see docs/STATUS-AND-PLAN.md): a log change uploads
+    /// immediately, with a 10 s cooldown between attempts and a guaranteed
+    /// trailing upload; a 10-minute safety timer catches long open sessions; failed
     /// attempts retry with doubling backoff capped at 15 minutes; restarts
     /// and a successful connection test reset the backoff and retry at once.
     /// Once per day the first successful upload also writes yesterday's
@@ -24,7 +24,7 @@ namespace Tracciamento_lavoro
     /// </summary>
     internal static class FtpBackup
     {
-        private const int ThrottleSeconds = 60;
+        private const int CooldownSeconds = 10;
         private const int SafetyTimerMinutes = 10;
         private const int StartupDelaySeconds = 5;
         private const int MaxBackoffSeconds = 900;
@@ -64,15 +64,18 @@ namespace Tracciamento_lavoro
                 TimeSpan.FromMinutes(SafetyTimerMinutes), TimeSpan.FromMinutes(SafetyTimerMinutes));
         }
 
-        /// <summary>A log line was written: queue an upload, throttled.</summary>
+        /// <summary>A log line was written: upload now, or as soon as the
+        /// cooldown since the last attempt has run out.</summary>
         internal static void NotifyLogChanged()
         {
             pending = true;
+            retryTimer?.Change(RemainingCooldown(), Timeout.InfiniteTimeSpan);
+        }
+
+        private static TimeSpan RemainingCooldown()
+        {
             double since = (DateTime.UtcNow - lastAttemptUtc).TotalSeconds;
-            TimeSpan due = since >= ThrottleSeconds
-                ? TimeSpan.Zero
-                : TimeSpan.FromSeconds(ThrottleSeconds - since);
-            retryTimer?.Change(due, Timeout.InfiniteTimeSpan);
+            return TimeSpan.FromSeconds(Math.Max(0, CooldownSeconds - since));
         }
 
         /// <summary>Drop any backoff and try again right now (green test button).</summary>
@@ -95,9 +98,7 @@ namespace Tracciamento_lavoro
             if (LogChangedSinceLastSuccess())
             {
                 pending = true;
-                double since = (DateTime.UtcNow - lastAttemptUtc).TotalSeconds;
-                retryTimer?.Change(TimeSpan.FromSeconds(Math.Max(0, ThrottleSeconds - since)),
-                    Timeout.InfiniteTimeSpan);
+                retryTimer?.Change(RemainingCooldown(), Timeout.InfiniteTimeSpan);
             }
         }
 
@@ -166,9 +167,9 @@ namespace Tracciamento_lavoro
             {
                 Interlocked.Exchange(ref running, 0);
                 attemptDone.Set();
-                // A change landed while we were uploading: honour the throttle and go again.
+                // A change landed while we were uploading: go again once the cooldown is up.
                 if (pending)
-                    retryTimer?.Change(TimeSpan.FromSeconds(ThrottleSeconds), Timeout.InfiniteTimeSpan);
+                    retryTimer?.Change(RemainingCooldown(), Timeout.InfiniteTimeSpan);
             }
         }
 
