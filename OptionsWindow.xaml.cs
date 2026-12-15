@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
 
 namespace Tracciamento_lavoro
 {
@@ -13,6 +14,7 @@ namespace Tracciamento_lavoro
     public partial class OptionsWindow : Window
     {
         private readonly MainWindow owner;
+        private readonly DispatcherTimer pollTimer;
         private bool suppressEvents;
         private bool enriching;
 
@@ -21,6 +23,14 @@ namespace Tracciamento_lavoro
             this.owner = owner;
             InitializeComponent();
             Refresh();
+
+            // The scanner can be plugged in, replugged to another COM, or
+            // unplugged while this dialog is open: re-check every couple of
+            // seconds so the list and its selection never go stale.
+            pollTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+            pollTimer.Tick += (_, _) => PollForChanges();
+            pollTimer.Start();
+            Closed += (_, _) => pollTimer.Stop();
 
             if (owner.DevMode)
             {
@@ -70,6 +80,47 @@ namespace Tracciamento_lavoro
             chkAuto.IsChecked = saved == null;
             cmbPorts.IsEnabled = saved != null;
             suppressEvents = false;
+        }
+
+        /// <summary>
+        /// Periodic silent refresh: only touches the combo when the port set
+        /// or the (scanner) tags really changed — a scanner plugged in with
+        /// the dialog up then appears and gets selected on its own.
+        /// </summary>
+        private async void PollForChanges()
+        {
+            if (enriching || !IsVisible || cmbPorts.IsDropDownOpen) return;
+            enriching = true;
+            List<string> items;
+            try
+            {
+                items = await Task.Run(owner.PortDisplayItems);
+            }
+            finally
+            {
+                enriching = false;
+            }
+            if (!IsVisible) return; // closed while waiting
+            var current = cmbPorts.ItemsSource as List<string>;
+            bool same = current != null && current.Count == items.Count
+                && items.SequenceEqual(current, StringComparer.OrdinalIgnoreCase);
+            if (same)
+            {
+                if (owner.LoadedPortSetting() != null) return; // manual: nothing moved
+                // Auto mode: only re-assert the selection when it drifted
+                // (scanner just appeared, or moved to another COM).
+                string? target = owner.CurrentTargetPort();
+                int idx = items.FindIndex(i =>
+                    string.Equals(RawPort(i), target, StringComparison.OrdinalIgnoreCase));
+                if (cmbPorts.SelectedIndex != idx)
+                {
+                    suppressEvents = true;
+                    cmbPorts.SelectedIndex = idx;
+                    suppressEvents = false;
+                }
+                return;
+            }
+            FillPortList(items);
         }
 
         private void cmbPorts_SelectionChanged(object sender, SelectionChangedEventArgs e)

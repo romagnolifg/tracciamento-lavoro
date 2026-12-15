@@ -117,6 +117,39 @@ public sealed class SerialScanner : IDisposable
             .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
+    private static readonly byte[] Bel = { 0x07 };
+
+    /// <summary>
+    /// Makes the scanner's own buzzer sound by writing BEL (0x07) bytes to the
+    /// port. Requires the scanner option "Beep On ASCII BEL" = Enable
+    /// ($CR2BB01, non-default; see docs/scanner-qw2500.md). The gaps between
+    /// beeps are spent on a background thread, so the UI never waits for the
+    /// sound, and a closed or reconnecting port simply stays silent.
+    /// </summary>
+    public void Beep(int times = 1, int gapMilliseconds = 200)
+    {
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                for (int i = 0; i < times; i++)
+                {
+                    lock (gate)
+                    {
+                        var p = port;
+                        if (disposed || p is not { IsOpen: true }) return;
+                        p.Write(Bel, 0, 1);
+                    }
+                    if (i < times - 1) Thread.Sleep(gapMilliseconds);
+                }
+            }
+            catch
+            {
+                // Port died mid-beep (unplug, reconnect): silence beats a crash.
+            }
+        });
+    }
+
     /// <summary>
     /// Opens the port (or keeps the retry loop aimed at it) and starts reading.
     /// Safe to call again with a new port to switch.

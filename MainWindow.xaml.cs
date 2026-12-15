@@ -121,6 +121,8 @@ namespace Tracciamento_lavoro
                 }
                 else
                 {
+                    // The one case the operator must hear at the device.
+                    scanner.Beep(3);
                     showWarning($"Sessione attiva su {Code}: scansiona di nuovo {Code} per chiuderla.");
                 }
                 return;

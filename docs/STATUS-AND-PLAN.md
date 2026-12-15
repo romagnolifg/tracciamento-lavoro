@@ -34,8 +34,9 @@ Hardware details worth knowing are in [scanner-qw2500.md](scanner-qw2500.md); th
 - Scan same code → start; scan it again → close; later scan → new session.
 - Log format is a fixed contract: `code,start,end,elapsed` per line, open sessions are `code,start`, codes containing commas get quoted. File lives next to the exe, whatever shortcut people use.
 - Manual input is development-only: a blank `dev.txt` next to the exe reveals the Scan button and makes the code box editable (Enter works too). Without it the box is a read-only display of the running code and there's no way to fake a scan.
-- Port choice lives in **File > Opzioni**: a list of serial ports where those identified as the scanner show as "COM5 (scanner)", plus an automatic checkbox (on by default, and it stays on unless someone picks a port by hand). Automatic mode re-follows the scanner device every few seconds — after unplug/replug, even when Windows hands it a different COM number. A manual pick is remembered in `settings.txt` and preferred while that port exists, with automatic fallback when it disappears. Changes apply immediately.
+- Port choice lives in **File > Opzioni**: a list of serial ports where those identified as the scanner show as "COM5 (scanner)", plus an automatic checkbox (on by default, and it stays on unless someone picks a port by hand). Automatic mode re-follows the scanner device every few seconds — after unplug/replug, even when Windows hands it a different COM number. A manual pick is remembered in `settings.txt` and preferred while that port exists, with automatic fallback when it disappears. Changes apply immediately. While the window is open it quietly re-checks the ports every couple of seconds, so a scanner plugged in with the dialog up shows up — and gets selected in automatic mode — without touching `Aggiorna`.
 - The menu bar is deliberately tiny: File (Opzioni, Esci) and Aiuto (Informazioni).
+- **Wrong code during an active session beeps through the scanner itself**: three short tones (a `BEL` byte per beep, ~200 ms apart, written from a background thread), so the operator hears the rejection at the device even with the PC muted. That is the only alert — log errors keep their red warning in silence. A closed or reconnecting port stays silent; the UI never waits. Requires the scanner option *Beep On ASCII BEL* = Enable (one programming code per unit — see the setup note in docs/scanner-qw2500.md). The triple tone was verified live on the test unit.
 
 ## Decided since the first plan
 
@@ -60,4 +61,3 @@ Implemented per the agreed design.
 ## Next
 
 - Optional: startup backup of `log.csv` (it currently exists exactly once, on one local disk).
-- Optional nicety: beep through the scanner on blocked scans (needs one programming barcode scan per device — see the findings note).
