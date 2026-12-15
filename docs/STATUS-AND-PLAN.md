@@ -15,6 +15,7 @@ Hardware details worth knowing are in [scanner-qw2500.md](scanner-qw2500.md); th
 - [x] UI pass — read-only code display (now genuinely live), `dev.txt` dev toggle with Scan button
 - [x] port settings in an "Opzioni" window (menu File > Opzioni) — tested
 - [x] publish profiles: self-contained and framework-dependent builds
+- [ ] automatic FTP backup of the work log (design below, not built yet)
 
 ## Things we learned the hard way
 
@@ -39,6 +40,20 @@ Hardware details worth knowing are in [scanner-qw2500.md](scanner-qw2500.md); th
 
 - **Logs stay local per PC** for now (each install writes its own `log.csv` next to the exe); a consolidation path for reporting can come later without touching the format.
 - **Both builds ship**: two publish profiles in the repo — `SelfContained` (single ~132 MB exe, nothing to install on target PCs, the recommended rollout artifact) and `FrameworkDependent` (small, needs the .NET 10 Desktop Runtime). Both verified building; see README for the commands.
+
+## Planned: automatic FTP backup of the work log
+
+Agreed design, nothing implemented yet.
+
+- **Goal**: the server keeps a copy of `log.csv` without the app ever waiting for the network. The local file stays the source of truth and is only ever read by the backup.
+- **Client**: `FluentFTP` (MIT, pure managed — survives single-file publish). Built-in `FtpWebRequest` is obsolete in modern .NET and off the table. Plain FTP only; no FTPS or SFTP support needed.
+- **Configuration** in the Options window, visible only with `dev.txt`: enable switch, host, port (default 21), user, password, remote path. Persisted in `settings.txt`; the password is stored DPAPI-encrypted (decryptable only by that Windows user on that machine).
+- **Remote layout**: `<remotePath>\<MACHINE_NAME>\log.csv`, overwritten with the newest copy — the machine name folder gives each PC its own space and free attribution for later consolidation. Once per day the first upload also writes `log-YYYYMMDD.csv` as a snapshot.
+- **Triggers**: after each log change (throttled, so a burst of scans queues at most one upload), a periodic safety timer for long open sessions, and a flush of any pending upload on app exit.
+- **Failure policy**: unreachable server → silent background retry with growing backoff (capped around 15 minutes); scans, sessions and the local log are never delayed or blocked. Last attempt result and time are shown in small print in Options, next to a "test connection" button that connects, creates the folders and uploads a probe file.
+- **Main window**: unchanged, deliberately.
+- **Accepted tradeoff**: plain FTP carries credentials in clear text on the wire — fine on a trusted LAN, revisit if it ever crosses one.
+- **To verify when built**: password survives app restart, folders auto-create, offline period then reconnect uploads exactly once, daily snapshot written once, test button reports real server errors verbatim.
 
 ## Next
 
