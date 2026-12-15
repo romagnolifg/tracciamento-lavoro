@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 
@@ -6,6 +8,7 @@ namespace Tracciamento_lavoro
     /// <summary>
     /// Options: pick the scanner's serial port manually or let the app follow
     /// the scanner device automatically. Changes apply immediately.
+    /// With dev.txt present the FTP log-backup section is also shown here.
     /// </summary>
     public partial class OptionsWindow : Window
     {
@@ -17,6 +20,14 @@ namespace Tracciamento_lavoro
             this.owner = owner;
             InitializeComponent();
             Refresh();
+
+            if (owner.DevMode)
+            {
+                spBackup.Visibility = Visibility.Visible;
+                btnSaveBackup.Visibility = Visibility.Visible;
+                Height = 460;
+                LoadBackupFields();
+            }
         }
 
         /// <summary>Combo items look like "COM5" or "COM5 (scanner)".</summary>
@@ -63,6 +74,78 @@ namespace Tracciamento_lavoro
         }
 
         private void btnRefresh_Click(object sender, RoutedEventArgs e) => Refresh();
+
+        // ---------- FTP backup (dev only) ----------
+
+        private void LoadBackupFields()
+        {
+            var s = SettingsFile.Load(owner.SettingsPath);
+            chkBackup.IsChecked = s.TryGetValue("backupEnabled", out string? on) && on == "1";
+            txtHost.Text = s.GetValueOrDefault("backupHost", "");
+            txtPort.Text = s.GetValueOrDefault("backupPort", "21");
+            txtUser.Text = s.GetValueOrDefault("backupUser", "");
+            txtPath.Text = s.GetValueOrDefault("backupPath", "");
+            // The stored password is never shown; leaving the box empty keeps it.
+            txtBackupStatus.Text = "Stato: " + FtpBackup.LastResult;
+        }
+
+        /// <summary>Persist the backup fields; an empty password box keeps the saved one.</summary>
+        private void SaveBackupFields()
+        {
+            string path = owner.SettingsPath;
+            SettingsFile.Set(path, "backupEnabled", chkBackup.IsChecked == true ? "1" : null);
+            SettingsFile.Set(path, "backupHost", txtHost.Text);
+            SettingsFile.Set(path, "backupPort", txtPort.Text);
+            SettingsFile.Set(path, "backupUser", txtUser.Text);
+            SettingsFile.Set(path, "backupPath", txtPath.Text);
+            if (pwdPass.Password.Length > 0)
+                SettingsFile.Set(path, "backupPass", FtpBackup.Protect(pwdPass.Password));
+        }
+
+        private void btnSaveBackup_Click(object sender, RoutedEventArgs e)
+        {
+            SaveBackupFields();
+            pwdPass.Password = string.Empty;
+            FtpBackup.RetryNow(); // fresh settings take effect immediately
+            txtBackupStatus.Text = "Salvato: invio backup richiesto." +
+                (chkBackup.IsChecked == true ? "" : " (backup disabilitato)");
+        }
+
+        private async void btnTest_Click(object sender, RoutedEventArgs e)
+        {
+            if (txtHost.Text.Trim().Length == 0 || txtPath.Text.Trim().Length == 0)
+            {
+                txtBackupStatus.Text = "Server e percorso sono obbligatori.";
+                return;
+            }
+            btnTest.IsEnabled = false;
+            txtBackupStatus.Text = "Prova in corso…";
+            string password = pwdPass.Password.Length > 0
+                ? pwdPass.Password
+                : FtpBackup.DecryptSaved(owner.SettingsPath); // blank box keeps the stored secret
+            try
+            {
+                string result = await FtpBackup.TestConnectionAsync(
+                    txtHost.Text, ParsePort(), txtUser.Text, password, txtPath.Text);
+                txtBackupStatus.Text = result;
+                if (result.StartsWith("OK") && chkBackup.IsChecked == true)
+                {
+                    // Green light with a valid config: persist it and send the
+                    // real log now — no waiting out the retry backoff.
+                    SaveBackupFields();
+                    pwdPass.Password = string.Empty;
+                    FtpBackup.RetryNow();
+                    txtBackupStatus.Text += " — backup inviata subito.";
+                }
+            }
+            finally
+            {
+                btnTest.IsEnabled = true;
+            }
+        }
+
+        private int ParsePort()
+            => int.TryParse(txtPort.Text.Trim(), out int p) && p > 0 && p <= 65535 ? p : 21;
 
         private void btnClose_Click(object sender, RoutedEventArgs e) => Close();
     }

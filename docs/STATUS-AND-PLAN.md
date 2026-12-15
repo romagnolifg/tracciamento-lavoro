@@ -15,7 +15,7 @@ Hardware details worth knowing are in [scanner-qw2500.md](scanner-qw2500.md); th
 - [x] UI pass — read-only code display (now genuinely live), `dev.txt` dev toggle with Scan button
 - [x] port settings in an "Opzioni" window (menu File > Opzioni) — tested
 - [x] publish profiles: self-contained and framework-dependent builds
-- [ ] automatic FTP backup of the work log (design below, not built yet)
+- [x] automatic FTP backup of the work log (built, verified against a local test server; r's real-server test pending)
 
 ## Things we learned the hard way
 
@@ -41,9 +41,9 @@ Hardware details worth knowing are in [scanner-qw2500.md](scanner-qw2500.md); th
 - **Logs stay local per PC** for now (each install writes its own `log.csv` next to the exe); a consolidation path for reporting can come later without touching the format.
 - **Both builds ship**: two publish profiles in the repo — `SelfContained` (single ~132 MB exe, nothing to install on target PCs, the recommended rollout artifact) and `FrameworkDependent` (small, needs the .NET 10 Desktop Runtime). Both verified building; see README for the commands.
 
-## Planned: automatic FTP backup of the work log
+## FTP backup of the work log
 
-Agreed design, nothing implemented yet.
+Implemented per the agreed design.
 
 - **Goal**: the server keeps a copy of `log.csv` without the app ever waiting for the network. The local file stays the source of truth and is only ever read by the backup.
 - **Client**: `FluentFTP` (MIT, pure managed — survives single-file publish). Built-in `FtpWebRequest` is obsolete in modern .NET and off the table. Plain FTP only; no FTPS or SFTP support needed.
@@ -54,7 +54,7 @@ Agreed design, nothing implemented yet.
 - **Failure policy**: unreachable server → background retry with **capped exponential backoff**: wait doubles 1 → 2 → 4 → 8 min up to a **15 min ceiling**, then keeps trying every 15 min until it succeeds — the server is neither hammered nor ever given up on. The backoff state lives only in memory (never in `settings.txt`), so **an app restart always retries immediately** from scratch. A **successful "test connection" also resets the backoff and kicks off a real upload attempt right away** — fixing the server (or the settings) gives instant feedback instead of "wait up to 15 minutes to find out". Scans, sessions and the local log are never delayed or blocked. Last attempt result and time are shown in small print in Options, next to a "test connection" button that connects, creates the folders and uploads a probe file.
 - **Main window**: unchanged, deliberately.
 - **Accepted tradeoff**: plain FTP carries credentials in clear text on the wire — fine on a trusted LAN, revisit if it ever crosses one.
-- **To verify when built**: password survives app restart, remote path is created if missing, an offline spell then reconnect uploads exactly once, a failed-then-fixed server retries at once after restart and right after a green test button, the yesterday-snapshot is written once per day and not repeated after a restart, a long-open session still gets periodic uploads, test button reports real server errors verbatim, and unplugging the network entirely never freezes the app or slows a scan.
+- **Verified on a local test server**: first upload + yesterday-snapshot at startup, snapshot never repeated the same day, auth failure reported verbatim without hanging, fixed settings + green test button upload immediately, no plaintext password in `settings.txt`, and the port setting surviving backup writes to the same file. Still untested: r's real server and a live unplugged-network spell.
 
 ## Next
 

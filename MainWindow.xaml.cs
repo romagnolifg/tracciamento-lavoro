@@ -85,7 +85,9 @@ namespace Tracciamento_lavoro
             portFindTimer.Tick += (_, _) => tryConnectScanner();
 
             loadLogAndResume();
-            Loaded += (_, _) => tryConnectScanner();
+            FtpBackup.Init(SettingsPath, logFilePath);
+            Loaded += (_, _) => { tryConnectScanner(); FtpBackup.Start(); };
+            Closing += (_, _) => FtpBackup.FlushOnExit(3000); // never hold the window shut longer
             Closed += (_, _) =>
             {
                 portFindTimer.Stop();
@@ -132,6 +134,7 @@ namespace Tracciamento_lavoro
             {
                 showWarning("Impossibile scrivere il log: sessione NON registrata.");
             }
+            FtpBackup.NotifyLogChanged();
             updateTxbStart();
             updateTxbDuration();
             timer.Tick += Timer_Tick;
@@ -148,6 +151,7 @@ namespace Tracciamento_lavoro
             {
                 showWarning("Sessione aperta non trovata nel log: nessun record aggiornato.");
             }
+            FtpBackup.NotifyLogChanged();
             startTime = default;
             duration = TimeSpan.Zero;
             Code = string.Empty;
@@ -248,23 +252,7 @@ namespace Tracciamento_lavoro
 
         internal string SettingsPath => Path.Combine(AppContext.BaseDirectory, "settings.txt");
 
-        internal string? LoadedPortSetting()
-        {
-            try
-            {
-                if (!File.Exists(SettingsPath)) return null;
-                foreach (string line in File.ReadAllLines(SettingsPath))
-                {
-                    if (line.StartsWith("port=", StringComparison.OrdinalIgnoreCase))
-                    {
-                        string value = line.Substring("port=".Length).Trim();
-                        return value.Length > 0 ? value : null;
-                    }
-                }
-            }
-            catch (Exception) { /* behave as "no saved choice" */ }
-            return null;
-        }
+        internal string? LoadedPortSetting() => SettingsFile.Get(SettingsPath, "port");
 
         internal string? CurrentTargetPort() => scanner.TargetPort;
 
@@ -281,16 +269,14 @@ namespace Tracciamento_lavoro
 
         internal void ApplyManualPort(string port)
         {
-            try { File.WriteAllText(SettingsPath, $"port={port}{Environment.NewLine}"); }
-            catch (Exception) { /* losing the saved choice is not fatal */ }
+            SettingsFile.Set(SettingsPath, "port", port);
             scanner.Start(port);
             portFindTimer.Start(); // fall back to auto if this port disappears
         }
 
         internal void ApplyAutoPort()
         {
-            try { if (File.Exists(SettingsPath)) File.Delete(SettingsPath); }
-            catch (Exception) { /* delete is best effort */ }
+            SettingsFile.Set(SettingsPath, "port", null); // keeps any backup settings
             portFindTimer.Start();
             tryConnectScanner();
         }
@@ -308,6 +294,8 @@ private void setScannerStatusText(string text, bool connected)
         /// <summary>True when dev.txt sits next to the executable.</summary>
         private static bool DevModeEnabled =>
             File.Exists(Path.Combine(AppContext.BaseDirectory, "dev.txt"));
+
+        internal bool DevMode => DevModeEnabled;
 
         private void btnScan_Click(object sender, RoutedEventArgs e) => manualInput();
 
