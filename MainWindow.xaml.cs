@@ -54,6 +54,8 @@ namespace Tracciamento_lavoro
         private DispatcherTimer warningTimer = null!;
         private string? lastScanCode;
         private DateTime lastScanAt = DateTime.MinValue;
+        private bool portSearchBusy;   // one background device query at a time
+        private bool windowClosed;
         private readonly object logGate = new();
 
         public MainWindow()
@@ -90,6 +92,7 @@ namespace Tracciamento_lavoro
             Closing += (_, _) => FtpBackup.FlushOnExit(3000); // never hold the window shut longer
             Closed += (_, _) =>
             {
+                windowClosed = true;
                 portFindTimer.Stop();
                 scanner.Dispose();
             };
@@ -169,19 +172,49 @@ namespace Tracciamento_lavoro
 
         // ---------- scanner connection ----------
 
-        private void tryConnectScanner()
+        /// <summary>
+        /// Aims the scanner at the port it should be on: the manually chosen
+        /// port while it still exists, otherwise whatever port the scanner
+        /// device actually lives on. That device query (WMI) takes about a
+        /// second on real hardware, so it runs on a background thread; the
+        /// periodic tick simply skips while one is already in flight.
+        /// </summary>
+        private async void tryConnectScanner()
         {
-            string? desired = ChooseTargetPort();
-
-            if (desired == null)
+            string? saved = LoadedPortSetting();
+            if (saved != null
+                && SerialScanner.GetAvailablePorts().Contains(saved, StringComparer.OrdinalIgnoreCase))
             {
-                setScannerStatusText("Scanner non trovato: ricerca in corso…", connected: false);
+                ConnectTo(saved); // manual port still present: no slow lookup needed
+                return;
+            }
+
+            setScannerStatusText("Scanner non trovato: ricerca in corso…", connected: false);
+            if (portSearchBusy) return;
+            portSearchBusy = true;
+            string? scannerPort;
+            try
+            {
+                scannerPort = await Task.Run(SerialScanner.TryFindScannerPort);
+            }
+            finally
+            {
+                portSearchBusy = false;
+            }
+            if (windowClosed) return;
+
+            if (scannerPort == null)
+            {
                 // Keep looking: the scanner may be plugged in later, and no
                 // disconnect event would ever arrive to arm the timer.
                 portFindTimer.Start();
                 return;
             }
+            ConnectTo(scannerPort);
+        }
 
+        private void ConnectTo(string desired)
+        {
             if (scanner.IsOpen && string.Equals(scanner.TargetPort, desired, StringComparison.OrdinalIgnoreCase))
             {
                 portFindTimer.Stop();
@@ -192,21 +225,6 @@ namespace Tracciamento_lavoro
             // Re-aims the scanner's retry loop at the current port (it may change
             // number after a replug).
             scanner.Start(desired);
-        }
-
-        /// <summary>
-        /// The manually chosen port while it still exists; otherwise whatever
-        /// port the scanner device is actually on.
-        /// </summary>
-        private string? ChooseTargetPort()
-        {
-            string? saved = LoadedPortSetting();
-            if (saved != null
-                && SerialScanner.GetAvailablePorts().Contains(saved, StringComparer.OrdinalIgnoreCase))
-            {
-                return saved;
-            }
-            return SerialScanner.TryFindScannerPort();
         }
 
         private void updateScannerStatus(bool open)

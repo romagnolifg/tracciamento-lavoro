@@ -14,6 +14,7 @@ namespace Tracciamento_lavoro
     {
         private readonly MainWindow owner;
         private bool suppressEvents;
+        private bool enriching;
 
         public OptionsWindow(MainWindow owner)
         {
@@ -33,9 +34,32 @@ namespace Tracciamento_lavoro
         /// <summary>Combo items look like "COM5" or "COM5 (scanner)".</summary>
         private static string RawPort(string display) => display.Split(' ')[0];
 
-        public void Refresh()
+        /// <summary>
+        /// Opens instantly with the plain port list (cheap to get); the
+        /// "(scanner)" marks appear shortly after, once the slow (~1 s) WMI
+        /// device query finishes on a background thread. The window never
+        /// waits for Windows' plug-and-play layer.
+        /// </summary>
+        public async void Refresh()
         {
-            var items = owner.PortDisplayItems();
+            FillPortList(SerialScanner.GetAvailablePorts().ToList());
+            if (enriching) return; // a device query is already on its way
+            enriching = true;
+            List<string> items;
+            try
+            {
+                items = await Task.Run(owner.PortDisplayItems);
+            }
+            finally
+            {
+                enriching = false;
+            }
+            if (!IsVisible) return; // closed while waiting
+            FillPortList(items);
+        }
+
+        private void FillPortList(List<string> items)
+        {
             string? saved = owner.LoadedPortSetting();
             string? selected = saved ?? owner.CurrentTargetPort();
 
